@@ -2,6 +2,11 @@
 # Install with: pip install -r requirements.txt
 # Then install browsers: playwright install
 
+# OpenAI API client
 openai>=1.40.0
-playwright>=1.48.0
+
+# Load OPENAI_API_KEY from .env
 python-dotenv>=1.0.0
+
+# Browser automation (used in earlier versions)
+playwright>=1.48.0

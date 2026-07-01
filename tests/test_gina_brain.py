@@ -28,6 +28,14 @@ Proof of concept short film. SAG feature festival project.
 Attorney role in a thriller with fast-paced dialogue.
 """
 
+CLINIC_FEATURE_NOTICE = """
+Project: The Clinic
+Type: Independent Feature
+Role: Dr. Elena Ruiz
+Female, early 30s to early 40s. Smart, grounded, protective ER doctor.
+Shoots in Dallas. Travel and lodging provided.
+"""
+
 
 class TestGinaBrain(unittest.TestCase):
     """Sample evaluations that show Gina Brain scoring behaves as expected."""
@@ -61,6 +69,18 @@ class TestGinaBrain(unittest.TestCase):
         )
         self.assertEqual(result["casting_fit"], "High")
         self.assertEqual(result["reel_value"], "High")
+
+    def test_clinic_feature_in_dallas_scores_good_opportunity(self) -> None:
+        """Medical feature in Dallas with covered travel should score at least 75."""
+        result = evaluate_casting_notice(CLINIC_FEATURE_NOTICE)
+
+        self.assertGreaterEqual(result["career_score"], 75)
+        self.assertEqual(result["role"], "Dr. Elena Ruiz")
+        self.assertIn(
+            result["recommendation"],
+            ("Good Opportunity", "Strong Submit", "Submit Immediately"),
+        )
+        self.assertIn(result["casting_fit"], ("High", "Excellent"))
 
 
 if __name__ == "__main__":

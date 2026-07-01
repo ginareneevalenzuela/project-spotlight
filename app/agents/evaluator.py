@@ -5,8 +5,8 @@ import json
 from app.agents.gina_brain import evaluate_casting_notice as _evaluate_with_gina_brain
 from app.agents.types import CastingEvaluation
 
-# Swap this import when OpenAI is ready:
-# from app.agents.openai_evaluator import evaluate_casting_notice as _evaluate_with_ai
+# OpenAI client is available in app.agents.openai_client.analyze_casting_notice.
+# Gina Brain remains the default fallback until AI parsing is wired in here.
 
 
 def evaluate(casting_notice: str) -> CastingEvaluation:

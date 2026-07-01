@@ -11,19 +11,31 @@ BASE_SCORE = 40
 PROJECT_LABELS = ("project", "production", "title", "show")
 ROLE_LABELS = ("role", "character", "part", "seeking")
 
-# Role types that fit Gina's casting profile well.
+# Role types and character traits that fit Gina's casting profile well.
+# Longer phrases are checked first during matching (for example, "er doctor").
 ROLE_FIT_KEYWORDS: dict[str, int] = {
+    "er doctor": 8,
     "detective": 8,
     "attorney": 8,
+    "doctor": 7,
+    "physician": 7,
+    "dr.": 7,
     "police": 7,
     "medical": 7,
+    "nurse": 6,
+    "hospital": 6,
+    "clinic": 6,
     "therapist": 6,
     "teacher": 6,
+    "social worker": 6,
     "professional woman": 5,
+    "professional": 4,
+    "protective": 4,
+    "grounded": 4,
+    "smart": 3,
     "mom": 5,
     "corporate": 5,
     "government": 5,
-    "social worker": 6,
 }
 
 # Project formats and credits that help build a strong TV/film career.
@@ -42,14 +54,26 @@ CAREER_KEYWORDS: dict[str, int] = {
 
 # Content traits that add strong reel material.
 REEL_KEYWORDS: dict[str, int] = {
+    "er doctor": 6,
     "detective": 6,
     "attorney": 6,
+    "doctor": 5,
+    "physician": 5,
     "medical": 5,
+    "hospital": 4,
     "workplace comedy": 5,
     "thriller": 5,
     "sci-fi": 4,
     "fast-paced dialogue": 4,
     "authority figure": 5,
+}
+
+# Texas markets where local hire is especially favorable.
+LOCAL_HIRE_MARKETS: dict[str, int] = {
+    "dallas": 5,
+    "austin": 5,
+    "san antonio": 5,
+    "fort worth": 5,
 }
 
 # Signals that a job may build industry relationships over time.
@@ -89,11 +113,15 @@ TRAVEL_REQUIRED_KEYWORDS = (
     "on location",
     "filming in",
     "shooting in",
+    "shoots in",
+    "shoot in",
 )
 
 TRAVEL_COVERED_KEYWORDS = (
+    "travel and lodging provided",
     "travel provided",
     "lodging provided",
+    "housing provided",
     "travel and lodging",
     "travel & lodging",
     "flight provided",
@@ -107,22 +135,38 @@ TRAVEL_COVERED_KEYWORDS = (
 
 
 def _extract_labeled_value(text: str, labels: tuple[str, ...], default: str) -> str:
-    """Return text after a label such as 'Project: Night Shift'."""
+    """Return text after a label such as 'Project: The Clinic'."""
     for label in labels:
         pattern = rf"{label}\s*[:\-]\s*(.+)"
-        match = re.search(pattern, text, re.IGNORECASE)
+        match = re.search(pattern, text, re.IGNORECASE | re.MULTILINE)
         if match:
-            return match.group(1).strip().splitlines()[0]
+            # Use only the first line so extra description stays out of the field.
+            return match.group(1).strip().splitlines()[0].strip()
     return default
+
+
+def _extract_role_name(text: str) -> str:
+    """
+    Pull the role name from labels like 'Role: Dr. Elena Ruiz'.
+
+    Keeps titles such as Dr. intact on the first line of the role field.
+    """
+    role = _extract_labeled_value(text, ROLE_LABELS, "Unknown Role")
+    return role or "Unknown Role"
 
 
 def _find_matches(text: str, keywords: dict[str, int]) -> list[tuple[str, int]]:
     """Return every keyword found in the notice along with its point value."""
     lowered = text.lower()
     matches: list[tuple[str, int]] = []
-    for keyword, points in keywords.items():
+
+    # Match longer phrases first so "er doctor" is not counted twice as "doctor".
+    sorted_keywords = sorted(keywords.items(), key=lambda item: len(item[0]), reverse=True)
+
+    for keyword, points in sorted_keywords:
         if keyword in lowered:
             matches.append((keyword, points))
+
     return matches
 
 
@@ -167,6 +211,17 @@ def _reel_value_label(reel_points: int) -> str:
     if reel_points >= 1:
         return "Low"
     return "None"
+
+
+def _local_hire_bonus(text: str) -> tuple[int, str]:
+    """Add bonus points when the notice mentions a favorable Texas market."""
+    market_matches = _find_matches(text, LOCAL_HIRE_MARKETS)
+    if not market_matches:
+        return 0, ""
+
+    points = _sum_points(market_matches)
+    details = _describe_matches("market", market_matches)
+    return points, f"Texas local-hire market: {details}"
 
 
 def _assess_travel(text: str) -> tuple[int, str]:
@@ -227,6 +282,7 @@ def _build_reason(
     reel_matches: list[tuple[str, int]],
     relationship_matches: list[tuple[str, int]],
     travel_assessment: str,
+    bonus_notes: list[str],
     penalty_notes: list[str],
     score: int,
     recommendation: str,
@@ -240,6 +296,7 @@ def _build_reason(
         f"Relationship builder: {_describe_matches('relationship', relationship_matches)}",
         f"Travel: {travel_assessment}",
     ]
+    parts.extend(note for note in bonus_notes if note)
     parts.extend(note for note in penalty_notes if note)
     return " ".join(parts)
 
@@ -254,7 +311,7 @@ def evaluate_casting_notice(casting_notice: str) -> CastingEvaluation:
     lowered_notice = notice.lower()
 
     project = _extract_labeled_value(notice, PROJECT_LABELS, "Unknown Project")
-    role = _extract_labeled_value(notice, ROLE_LABELS, "Unknown Role")
+    role = _extract_role_name(notice)
 
     # Match keywords in each scoring category.
     role_matches = _find_matches(lowered_notice, ROLE_FIT_KEYWORDS)
@@ -268,9 +325,11 @@ def evaluate_casting_notice(casting_notice: str) -> CastingEvaluation:
     relationship_points = _sum_points(relationship_matches)
 
     travel_points, travel_assessment = _assess_travel(lowered_notice)
+    local_hire_points, local_hire_note = _local_hire_bonus(lowered_notice)
     theater_points, theater_note = _theater_penalty(lowered_notice)
     rehearsal_points, rehearsal_note = _rehearsal_penalty(lowered_notice)
 
+    bonus_notes = [local_hire_note] if local_hire_note else []
     penalty_notes = [note for note in (theater_note, rehearsal_note) if note]
 
     # Combine all scoring pieces into one final 0-100 score.
@@ -281,6 +340,7 @@ def evaluate_casting_notice(casting_notice: str) -> CastingEvaluation:
         + reel_points
         + relationship_points
         + travel_points
+        + local_hire_points
         + theater_points
         + rehearsal_points
     )
@@ -304,6 +364,7 @@ def evaluate_casting_notice(casting_notice: str) -> CastingEvaluation:
             reel_matches,
             relationship_matches,
             travel_assessment,
+            bonus_notes,
             penalty_notes,
             career_score,
             recommendation,
