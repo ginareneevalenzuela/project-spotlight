@@ -1,0 +1,7 @@
+# AI browser automation dependencies for Project Spotlight
+# Install with: pip install -r requirements.txt
+# Then install browsers: playwright install
+
+openai>=1.40.0
+playwright>=1.48.0
+python-dotenv>=1.0.0
